@@ -298,12 +298,12 @@ public class DocumentoParteNormativaService {
     // desperdício que atualizarConteudoElemento já evitava do lado da escrita.
     @Transactional(readOnly = true)
     public String obterConteudoElemento(Long documentoId, Long elementoId) {
-        ItemAnexoParteNormativa item = itemAnexoParteNormativaRepository.findById(elementoId)
-                .orElseThrow(() -> new ResourceNotFoundException("Elemento não encontrado."));
-        if (!item.getDocumento().getId().equals(documentoId)) {
+        // Consulta enxuta: carregar a entidade traria o documento e seus usuários (EAGER) -- ver o repositório.
+        List<String> conteudo = itemAnexoParteNormativaRepository.findConteudoByIdAndDocumentoId(elementoId, documentoId);
+        if (conteudo.isEmpty()) {
             throw new ResourceNotFoundException("Elemento não encontrado.");
         }
-        return item.getConteudo();
+        return conteudo.get(0);
     }
 
     // Único ponto de escrita do campo `conteudo` para um elemento já existente --
@@ -311,14 +311,13 @@ public class DocumentoParteNormativaService {
     // nunca pelo salvamento em massa acima. Ver plano de colaboração em tempo real.
     @Transactional
     public void atualizarConteudoElemento(Long documentoId, Long elementoId, String conteudo) {
-        ItemAnexoParteNormativa item = itemAnexoParteNormativaRepository.findById(elementoId)
-                .orElseThrow(() -> new ResourceNotFoundException("Elemento não encontrado."));
-        if (!item.getDocumento().getId().equals(documentoId)) {
+        // Enxuto, como na leitura (obterConteudoElemento): título e UPDATE direto, sem carregar a entidade e o seu grafo EAGER.
+        List<String> titulo = itemAnexoParteNormativaRepository.findTituloByIdAndDocumentoId(elementoId, documentoId);
+        if (titulo.isEmpty()) {
             throw new ResourceNotFoundException("Elemento não encontrado.");
         }
-        item.setConteudo(conteudo);
-        item.setFullTextContent(gerarFullTextContent(item.getTitulo(), conteudo, null));
-        itemAnexoParteNormativaRepository.save(item);
+        itemAnexoParteNormativaRepository.atualizarConteudoDoElemento(
+                elementoId, documentoId, conteudo, gerarFullTextContent(titulo.get(0), conteudo, null));
     }
 
     private void salvarItensFinais(Documento documento, List<SecaoItemRequestDto> dtos) {

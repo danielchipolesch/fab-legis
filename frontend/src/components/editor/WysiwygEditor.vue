@@ -516,6 +516,14 @@ if (colaborativo) {
           label.setAttribute('style', `background-color: ${user.color}`)
           label.insertBefore(document.createTextNode(user.name), null)
           cursor.insertBefore(label, null)
+          // O rótulo abre para a direita do cursor; se passaria do limite visível da coluna do editor (onde a rolagem o cortaria e o
+          // preview ao lado ficaria por cima), vira para a esquerda. Medido depois que o widget entra na página.
+          requestAnimationFrame(() => {
+            const coluna = cursor.closest('.editor-content') ?? cursor.closest('.wysiwyg-wrapper')
+            if (!coluna) return
+            const limite = coluna.getBoundingClientRect().right - 8
+            if (label.getBoundingClientRect().right > limite) label.classList.add('collaboration-cursor__label--esquerda')
+          })
           return cursor
         },
       }),
@@ -617,10 +625,12 @@ async function onFileSelected(event) {
 .wysiwyg-wrapper {
   border: 1px solid rgba(0, 0, 0, 0.12);
   border-radius: 8px;
-  overflow: hidden;
+  /* visible: o rótulo do cursor de outra pessoa (collaboration-cursor__label) precisa poder passar da borda quando o cursor está no fim da linha. */
+  overflow: visible;
   background: #FAFBFC;
 }
 .wysiwyg-toolbar {
+  border-radius: 8px 8px 0 0;
   background: var(--color-surface);
   border-bottom: 1px solid rgba(0, 0, 0, 0.12);
 }
@@ -630,6 +640,7 @@ async function onFileSelected(event) {
 }
 
 .wysiwyg-content {
+  border-radius: 0 0 8px 8px;
   padding: 16px 20px;
   min-height: 200px;
 }
@@ -698,6 +709,11 @@ async function onFileSelected(event) {
   border-right: 1px solid;
   word-break: normal;
   pointer-events: none;
+}
+.tiptap-editor .collaboration-cursor__label.collaboration-cursor__label--esquerda {
+  left: auto;
+  right: -1px;
+  border-radius: 4px 4px 0 4px;
 }
 .tiptap-editor .collaboration-cursor__label {
   position: absolute;
