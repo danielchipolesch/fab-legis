@@ -1,6 +1,6 @@
 # Contexto de build: a RAIZ do repositório (docker-compose.yml: context ".", dockerfile collab/Dockerfile) -- o servidor usa o
 # modelo do documento que fica em frontend/src/editor/modelo (ver collab/schema.js).
-FROM node:20-alpine
+FROM node:22-alpine
 
 WORKDIR /app/collab
 

@@ -71,6 +71,10 @@ O que **não dá para descobrir lendo o código** e já custou tempo. O "como fu
 - **Git Bash no Windows:** `docker exec` com caminho absoluto precisa de `MSYS_NO_PATHCONV=1`. O `curl` do host não alcança `127.0.0.1` nesta máquina — para chamar a API à mão, use `docker exec fab-legis-backend wget ... http://localhost:8081/...`.
 - **Testes:** backend em container descartável e frontend com `docker exec fab-legis-frontend npx vitest run` — comandos em [`docs/testes.md`](docs/testes.md#backend). Um `ERROR` no log de `DocumentoStatusServiceTest` é o teste de falha simulada de PDF, não uma falha real; vale o resumo `BUILD SUCCESS`.
 
+### Desempenho do backend
+
+- **Nunca carregue um elemento do documento com `findById` num caminho quente** (ex.: o conteúdo de um elemento pedido pelo collab a cada sala aberta). `Documento` tem vários `@ManyToOne(EAGER)` para `Usuario` (autor, aprovador, publicador, arquivador, aprovador sugerido), cada um com OM, posto e papéis também EAGER: a junção explode e uma única leitura chegou a **10–25 s** com 14 elementos — o editor ficava em branco (ele só libera após o primeiro `synced`) e subir os serviços de novo não adiantava. Cada novo `@ManyToOne` EAGER para `Usuario` em `Documento` piora isso. Nesses caminhos use consulta enxuta (`ItemAnexoParteNormativaRepository.findConteudoByIdAndDocumentoId` e `atualizarConteudoDoElemento`). Para checar: `collab_carregamento_segundos` nas métricas do collab (porta 9464) deve ficar em dezenas de ms.
+
 ### Editor e prévia (TipTap)
 
 - **Não use `generateHTML()` de `@tiptap/html` nas telas de leitura**: ele descarta todo `style` (cor, realce, alinhamento), porque o `prosemirror-model` aplica `style` por `dom.style.cssText` e o `zeed-dom` não implementa isso. Use `frontend/src/editor/conteudoParaHtml.js` (DOM do navegador). O conteúdo *inline* de um elemento na prévia passa por `htmlEmLinha` (tira só os `<p>`, mantém as marcas) — nunca reduza a texto puro.

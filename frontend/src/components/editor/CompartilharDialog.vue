@@ -39,6 +39,7 @@
             map-options
             input-debounce="300"
             data-testid="buscar-autores"
+            class="busca-autores"
             behavior="menu"
             @update:model-value="fecharLista"
             @filter="filtrar"
@@ -76,7 +77,8 @@
 
       <q-separator />
 
-      <q-card-section v-if="!semAcesso" class="q-pa-none" style="max-height:280px; overflow-y:auto">
+      <!-- Cada autor ocupa 56 px: até 5 cabem; a partir do sexto, só esta lista ganha barra de rolagem (o diálogo nunca passa da janela). -->
+      <q-card-section v-if="!semAcesso" class="q-pa-none lista-autores" data-testid="lista-autores">
         <q-list separator>
           <q-item v-for="c in compartilhamentos" :key="c.usuarioId">
             <q-item-section avatar>
@@ -253,3 +255,9 @@ async function desvincular(c) {
   }
 }
 </script>
+
+<style scoped>
+.lista-autores { max-height: 280px; overflow-y: auto; }
+/* Muitas fichas escolhidas: o campo cresce até uma altura e rola por dentro, em vez de empurrar o diálogo para fora da janela. */
+.busca-autores :deep(.q-field__native) { max-height: 112px; overflow-y: auto; }
+</style>

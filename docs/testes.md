@@ -98,7 +98,7 @@ MSYS_NO_PATHCONV=1 docker run --rm --network fab-legis_default -v "$(pwd -W)/tes
 
 # Collab: SALAS salas x CLIENTES por sala, todos digitando por DURACAO segundos
 MSYS_NO_PATHCONV=1 docker run --rm --network fab-legis_default -v "$(pwd -W):/r" \
-  -e CPF=<cpf> -e SENHA=<senha> -e SALAS=30 -e CLIENTES=4 -e DURACAO=30 node:20-alpine \
+  -e CPF=<cpf> -e SENHA=<senha> -e SALAS=30 -e CLIENTES=4 -e DURACAO=30 node:22-alpine \
   sh -c "mkdir /t && cp -r /r/collab /r/tests /t/ && cd /t/collab && npm ci --silent && node teste-de-carga.mjs"
 ```
 

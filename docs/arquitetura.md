@@ -160,7 +160,7 @@ fab-legis/
 │   ├── nginx.conf.template     # BACKEND_UPSTREAM / COLLAB_UPSTREAM preenchidos ao subir o container
 │   └── proxy-comum.conf        # Cabeçalhos comuns do proxy (Host, X-Forwarded-*)
 ├── collab/                     # Servidor de colaboração em tempo real (Node.js + Hocuspocus/Yjs)
-│   ├── Dockerfile              # node:20-alpine, npm ci --omit=dev; build a partir da RAIZ do repositório (leva frontend/src/editor/modelo)
+│   ├── Dockerfile              # node:22-alpine, npm ci --omit=dev; build a partir da RAIZ do repositório (leva frontend/src/editor/modelo)
 │   ├── server.js               # Hooks onAuthenticate/onLoadDocument/onStoreDocument
 │   └── schema.js               # Schema do editor (getSchema) a partir de frontend/src/editor/modelo/ (fonte única, sem cópia)
 ├── backend/
