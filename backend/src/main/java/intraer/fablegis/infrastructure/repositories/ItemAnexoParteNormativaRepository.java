@@ -27,6 +27,23 @@ public interface ItemAnexoParteNormativaRepository extends JpaRepository<ItemAne
 
     List<ItemAnexoParteNormativa> findByParentOrderByElementOrderAsc(ItemAnexoParteNormativa parent);
 
+    // Leituras e escrita ENXUTAS do conteúdo de UM elemento (colaboração ao vivo, DocumentoParteNormativaService). Carregar a entidade
+    // (findById) traz junto, por EAGER, o documento e todos os usuários dele (autor, aprovador, publicador, arquivador, aprovador
+    // sugerido -- cada um com OM, posto e papéis): uma junção que explode e levava de 10 a 25 s por chamada, deixando o editor em branco
+    // até a sala abrir. Estas consultas tocam só a linha do elemento.
+    @Query("SELECT i.conteudo FROM ItemAnexoParteNormativa i WHERE i.id = :id AND i.documento.id = :documentoId")
+    List<String> findConteudoByIdAndDocumentoId(@Param("id") Long id, @Param("documentoId") Long documentoId);
+
+    @Query("SELECT i.titulo FROM ItemAnexoParteNormativa i WHERE i.id = :id AND i.documento.id = :documentoId")
+    List<String> findTituloByIdAndDocumentoId(@Param("id") Long id, @Param("documentoId") Long documentoId);
+
+    @Modifying
+    @Transactional
+    @Query("UPDATE ItemAnexoParteNormativa i SET i.conteudo = :conteudo, i.fullTextContent = :fullText, i.updatedAt = CURRENT_TIMESTAMP "
+            + "WHERE i.id = :id AND i.documento.id = :documentoId")
+    int atualizarConteudoDoElemento(@Param("id") Long id, @Param("documentoId") Long documentoId,
+                                    @Param("conteudo") String conteudo, @Param("fullText") String fullText);
+
     @Modifying
     @Transactional
     @Query(value = "UPDATE t_item_parte_normativa SET parent_id = NULL WHERE documento_id = :documentoId", nativeQuery = true)
