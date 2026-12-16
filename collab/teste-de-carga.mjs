@@ -131,9 +131,9 @@ await dormir(3500) // deixa as últimas atualizações chegarem e o collab grava
 const p95 = percentil(latencias, 95)
 console.log('\n── Resultado ──────────────────────────────────────────────')
 console.log(`Conexões abertas        : ${todos.length}  (salas: ${nomesDasSalas.length}, clientes por sala: ${clientes})`)
-console.log(`Tempo de conexão (ms)   : p50 ${fmt(percentil(temposDeConexao, 50))}   p95 ${fmt(percentil(temposDeConexao, 95))}   máx ${fmt(Math.max(...temposDeConexao))}`)
+console.log(`Tempo de conexão (ms)   : p50 ${fmt(percentil(temposDeConexao, 50))}   p95 ${fmt(percentil(temposDeConexao, 95))}   máx ${fmt(temposDeConexao.reduce((m, x) => Math.max(m, x), 0))}`)
 console.log(`Teclas enviadas         : ${teclasEnviadas}  (${fmt(teclasEnviadas / duracao)}/s no total)`)
-console.log(`Propagação (ms)         : p50 ${fmt(percentil(latencias, 50))}   p95 ${fmt(p95)}   p99 ${fmt(percentil(latencias, 99))}   máx ${fmt(Math.max(...latencias))}   (${latencias.length} medições)`)
+console.log(`Propagação (ms)         : p50 ${fmt(percentil(latencias, 50))}   p95 ${fmt(p95)}   p99 ${fmt(percentil(latencias, 99))}   máx ${fmt(latencias.reduce((m, x) => Math.max(m, x), 0))}   (${latencias.length} medições)`)
 console.log(`Meta                    : p95 < ${META_P95_MS} ms  ->  ${p95 < Number(META_P95_MS) ? 'ATINGIDA' : 'NÃO atingida'}`)
 
 todos.forEach((p) => { try { p.destroy() } catch { /* já fechado */ } })

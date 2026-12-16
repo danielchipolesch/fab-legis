@@ -95,6 +95,10 @@ O número sequencial de um documento novo é "o menor número livre" da espécie
 
 Clonar e Substituir passam pelo mesmo caminho. Testes: `CriacaoDeEspecieConvencionalTest` (a trava vem antes da leitura), `CriacaoComNumeracaoUnicaTest` (nova tentativa) e `NumeracaoUnicaIntegracaoTest` (índice no PostgreSQL de verdade e oito criações simultâneas sem repetir número).
 
+### 5b. Aprovações e publicações simultâneas esgotam o pool (medido)
+
+`DocumentoStatusService.aposCommit` gera o PDF e o HTML dentro do `afterCommit`, numa transação `REQUIRES_NEW`: a conexão da mudança de etapa ainda está emprestada e a geração pede uma segunda. Cada aprovação/publicação segura **duas** conexões; com o pool de 10, **10 ou mais aprovações ao mesmo tempo** deixam todas esperando a segunda conexão, até o limite de 30 s do Hikari. Medido (dev, 12 aprovações simultâneas de documentos em minuta): 30 s para cada requisição; 10 respondem `200` mas **sem o PDF/HTML em tramitação** (o erro é só logado: "Falha ao gerar os arquivos do documento … após a mudança de etapa"), 2 respondem `500`. Com 30, ainda `401` (a consulta do usuário também fica sem conexão). Com 3 simultâneas, tudo certo (0,8 s). O pool se recupera sozinho. *Como resolver:* gerar os arquivos fora da transação e da conexão da requisição (executor limitado, depois do commit, com o limitador de PDF) ou, no mínimo, elevar o pool acima do número de aprovações simultâneas esperado.
+
 ### 5. Limite de geração de PDF (funciona, mas é "por réplica")
 
 O limite de renderizações simultâneas (`APP_PDF_MAX_CONCORRENTES`, ver [Exportação](exportacao-pdf.md#limite-de-gerações-simultâneas-de-pdf)) é um semáforo **dentro de cada instância**. Com *N* réplicas, o total simultâneo no cluster é *N × o limite*: ajuste o valor pensando na memória de **cada pod**, não do cluster. Não impede réplicas.
