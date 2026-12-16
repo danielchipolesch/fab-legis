@@ -60,20 +60,28 @@ public class DocumentoParteNormativaService {
 
     final tools.jackson.databind.ObjectMapper objectMapper;
 
+    final jakarta.persistence.EntityManager entityManager;
+
     // ─── Carregamento ────────────────────────────────────────────────────────────
 
     public List<ItemPartePreliminar> getItensPreliminaresByDocumento(Long documentoId) {
         return itemPartePreliminarRepository.findByDocumentoIdOrderByElementOrderAsc(documentoId);
     }
 
+    // Uma consulta só para todos os elementos do documento; a árvore (quem é filho de quem) é montada em memória. Antes, cada elemento
+    // disparava uma consulta pelos próprios filhos (329 idas ao banco num documento de 328 elementos).
     public List<ItemAnexoParteNormativa> getItensNormativosByDocumento(Long documentoId) {
-        List<ItemAnexoParteNormativa> raiz = itemAnexoParteNormativaRepository.findRootItemsByDocumentoId(documentoId);
-        raiz.forEach(this::carregarChildrenRecursivamente);
-        return raiz;
+        List<ItemAnexoParteNormativa> todos = itemAnexoParteNormativaRepository.findAllByDocumentoIdOrdenados(documentoId);
+        return montarArvore(todos);
     }
 
-    public List<ItemParteFinal> getItensFinaisByDocumento(Long documentoId) {
-        return itemParteFinalRepository.findByDocumentoIdOrderByElementOrderAsc(documentoId);
+    // Relê a árvore logo depois de salvarSecoes. Com o open-in-view, os elementos que o salvamento acabou de gravar continuam no
+    // contexto de persistência, e montarArvore() inicializaria a coleção de filhos de cada um com uma consulta própria (328 consultas,
+    // ~400 ms num documento de 328 elementos). Esvaziar o contexto antes faz a releitura se comportar como a de um GET (uma consulta).
+    // O salvamento já foi confirmado (salvarSecoes é @Transactional), então nada pendente se perde.
+    public List<ItemAnexoParteNormativa> getItensNormativosAposSalvar(Long documentoId) {
+        entityManager.clear();
+        return getItensNormativosByDocumento(documentoId);
     }
 
     // NUNCA usar item.setChildren(novaLista) aqui: children é
@@ -84,11 +92,25 @@ public class DocumentoParteNormativaService {
     // referenced by the owning entity instance". clear()+addAll() atualiza
     // o conteúdo mantendo a mesma instância de coleção que o Hibernate
     // já está rastreando.
-    private void carregarChildrenRecursivamente(ItemAnexoParteNormativa item) {
-        List<ItemAnexoParteNormativa> children = itemAnexoParteNormativaRepository.findByParentOrderByElementOrderAsc(item);
-        item.getChildren().clear();
-        item.getChildren().addAll(children);
-        children.forEach(this::carregarChildrenRecursivamente);
+    static List<ItemAnexoParteNormativa> montarArvore(List<ItemAnexoParteNormativa> todosOrdenados) {
+        Map<Long, List<ItemAnexoParteNormativa>> filhosPorPai = new java.util.HashMap<>();
+        List<ItemAnexoParteNormativa> raiz = new ArrayList<>();
+        for (ItemAnexoParteNormativa item : todosOrdenados) {
+            if (item.getParent() == null) {
+                raiz.add(item);
+            } else {
+                filhosPorPai.computeIfAbsent(item.getParent().getId(), k -> new ArrayList<>()).add(item);
+            }
+        }
+        for (ItemAnexoParteNormativa item : todosOrdenados) {
+            item.getChildren().clear();
+            item.getChildren().addAll(filhosPorPai.getOrDefault(item.getId(), List.of()));
+        }
+        return raiz;
+    }
+
+    public List<ItemParteFinal> getItensFinaisByDocumento(Long documentoId) {
+        return itemParteFinalRepository.findByDocumentoIdOrderByElementOrderAsc(documentoId);
     }
 
     // Numeração calculada da parte normativa (capítulo/seção/subseção/artigo) —

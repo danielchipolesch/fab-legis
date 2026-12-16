@@ -1,5 +1,7 @@
 package intraer.fablegis.application.dtos.itemAnexoParteNormativaDtos;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import intraer.fablegis.domain.entities.estruturaDocumento.ElementoEmendaStatusEnum;
 import intraer.fablegis.domain.entities.estruturaDocumento.ItemAnexoParteNormativa;
 import intraer.fablegis.domain.entities.estruturaDocumento.ItemAnexoParteNormativaTipoEnum;
@@ -8,6 +10,12 @@ import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.List;
 
+// Peso da resposta (um elemento do documento pesa cerca de 870 bytes em JSON, e o documento de 328 elementos chegava a 287 KB):
+// o que está nulo ou vazio (campos de emenda de um elemento sem emenda, filhos de uma folha) não vai no JSON -- o frontend já lê cada um
+// com valor padrão (api/documentos.js, apiItemParaFrontend) --, e fullTextContent, createdAt e updatedAt nem saem: o frontend não os lê
+// (o texto de busca é recalculado no servidor ao gravar o conteúdo). Os campos continuam no record porque os geradores de PDF e HTML
+// leem o DTO direto.
+@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record ItemAnexoParteNormativaResponseDto(
         Long id,
         Long parentId,
@@ -15,7 +23,7 @@ public record ItemAnexoParteNormativaResponseDto(
         Integer elementOrder,
         String elementTitle,
         String elementContent,
-        String fullTextContent,
+        @JsonIgnore String fullTextContent,
         ElementoEmendaStatusEnum emendaStatus,
         String conteudoEmenda,
         String tituloEmenda,
@@ -24,8 +32,8 @@ public record ItemAnexoParteNormativaResponseDto(
         String clausulaEmendaAnterior,
         String clausulaRenumeracao,
         boolean incluidoPorEmenda,
-        LocalDateTime createdAt,
-        LocalDateTime updatedAt,
+        @JsonIgnore LocalDateTime createdAt,
+        @JsonIgnore LocalDateTime updatedAt,
         List<ItemAnexoParteNormativaResponseDto> children
 ) {
     public static ItemAnexoParteNormativaResponseDto from(ItemAnexoParteNormativa item) {

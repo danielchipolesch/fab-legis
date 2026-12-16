@@ -24,13 +24,14 @@ Endpoints padrão do Spring Authorization Server (`AuthorizationServerConfig`), 
 | `POST` | `/{id}/substituir` | **NPA publicada** e sem etapa em curso (`ELB`; OM habilitada, se a espécie pedir): cria a NPA nova em `RASCUNHO`, ligada à substituída. Espécie convencional, NPA não publicada, em revogação ou revogada, ou já com substituta → 4xx. Ver [Substituir](dominio.md#substituir) |
 | `GET` | `/{id}/substituicao` | Os dois lados da ligação: `{ substitui, substituidoPor }` (cada um `{ id, identificacao, titulo, situacaoLocal, situacaoBca }` ou `null`) |
 | `GET` | `/{id}` | Obtém documento com anexo textual + links HATEOAS — inclui `numeracao` (capítulo/seção/subseção/artigo já calculados pelo servidor, ver [Modelo de Domínio](dominio.md#numeração-automática-conforme-a-técnica-legislativa)) |
+| `GET` | `/{id}/etapa` | Só os dados do documento (etapa, datas, quem aprova, versão), **sem a árvore de elementos** — cerca de 1 KB, contra ~137 KB do `GET /{id}` num documento de 328 elementos. É o que o aviso ao vivo de mudança de etapa lê. Leitura aberta e **sem** registro de auditoria de visualização |
 | `GET` | `/obter-todos` | Lista paginada (DTO enxuto, sem os itens da árvore); filtros `aba`, `busca`, `tipoDeEspecie` (o módulo: `CONVENCIONAL` ou `COMUNICACAO_OFICIAL_PADRONIZADA`), `especieSigla`, `situacaoBca`, `situacaoLocal`. Cada item traz `situacaoBca` e `situacaoLocal`. `GET /resumo` devolve as contagens `porAba`, `porSituacaoBca` e `porSituacaoLocal` |
 | `GET` | `/filtrar` | Filtra por espécie normativa e assunto básico |
 | `GET` | `/busca?q=&page=&size=` | Busca full-text no **conteúdo** dos dispositivos (`tsvector`/PostgreSQL, ver [Funcionalidades](funcionalidades.md#busca-textual)) — resultado paginado por dispositivo (não por documento), com trecho destacado |
 | `PUT` | `/{id}` | Atualiza metadados (autores em Rascunho e Em alteração; quem aprova, na Minuta). `identificacao` (o código do documento) só é aceita numa NPA e em Rascunho; nas convencionais um valor diferente do atual é recusado |
 | `PATCH` | `/{id}/status` | Muda a **Situação Local** (corpo: `situacaoLocal` (sem exigir pessoa: "enviar para aprovação" e "aprovar" valem para qualquer aprovador da OM e qualquer publicador); `aprovadorSugeridoId`, opcional, só ao enviar para aprovação ou pedir a revogação — um Aprovador da OM do documento a quem se **sugere** a decisão (aviso e destaque na fila; não restringe quem pode decidir; `400` se não for Aprovador ativo da OM); `SEM_ETAPA` = concluir a etapa em curso; `justificativa`, obrigatória só ao **arquivar**, `MINUTA → ARQUIVADO`). Transição validada e autorizada por papel; publicar/revogar registram Portaria+BCA (a parte preliminar só na 1ª publicação) — ou, numa NPA, só `numeroBoletimInterno` + `dataBoletimInterno` e são os únicos a mudar a Situação BCA — ver [Ciclo de Vida](ciclo-de-vida.md) |
 | `GET` | `/{id}/pdf?versao=` | `/{id}/html?versao=` | PDF/HTML do documento. `versao=VIGENTE` (a da Situação BCA, armazenada) ou `TRAMITACAO` (a da etapa local em curso); sem o parâmetro, a em tramitação se houver, senão a vigente. `404` se a versão pedida não existe |
-| `PATCH` | `/{id}/secoes` | Salva a árvore de seções por *diff* contra o que já está persistido (checagem de versão) — nunca reescreve `conteudo` de elemento existente, criado/atualizado/excluído propagam via SSE (`event: estrutura`); resposta é `{ itens, numeracao }`, não só a árvore |
+| `PATCH` | `/{id}/secoes` | Salva a árvore de seções por *diff* contra o que já está persistido (checagem de versão) — nunca reescreve `conteudo` de elemento existente, criado/atualizado/excluído propagam via SSE (`event: estrutura`); resposta é `{ itens, numeracao }`, em que `itens` é só o **esqueleto de ids** (`{ id, children }`, na ordem de irmãos que o cliente enviou — ele casa por posição os ids reais dos elementos novos) e `numeracao` a numeração recalculada; o conteúdo que o cliente acabou de mandar não volta |
 | `PATCH` | `/{id}/elementos/{elementoId}/conteudo` | Grava só o `conteudo` de um elemento — usado pelo serviço `collab` a cada persistência da edição colaborativa |
 | `GET` | `/{id}/pode-editar` | 204 se o usuário autenticado pode editar o documento, 403 caso contrário — usado pelo `collab` para autorizar a conexão a uma sala |
 | `PUT` | `/{idDocumento}/adicionar-item-anexo-parte-textual` | Adiciona item à parte normativa |
@@ -44,6 +45,8 @@ Endpoints padrão do Spring Authorization Server (`AuthorizationServerConfig`), 
 | `DELETE` | `/{id}/compartilhamentos/{usuarioId}` | **Desvincula** um autor: o **Administrador da OM do documento** desvincula qualquer autor; o próprio autor **se desvincula**, mas só depois de sair da OM do documento. `400` se for o único autor (o documento nunca fica sem autor). O Administrador Geral não age aqui |
 | `GET` | `/{id}/aprovadores` | Aprovadores ativos da OM do documento — de onde quem envia para aprovação escolhe a quem **sugerir** a decisão (`aprovadorSugeridoId` do `PATCH /{id}/status`; só um aviso e um destaque na fila, não restringe) |
 | `GET` | `/{id}/presenca/stream` | Conexão SSE: quem mais está editando este documento agora (`event: presenca`) e mudanças estruturais da árvore em tempo real (`event: estrutura`) |
+
+**Formato das respostas de documento:** campo **nulo ou vazio não vai no JSON** (nas respostas de documento e de elemento) — o frontend lê cada campo com valor padrão (`api/documentos.js`); um campo ausente significa "sem valor". O elemento da árvore não traz `fullTextContent`, `createdAt` nem `updatedAt` (o texto de busca é calculado e guardado no servidor ao gravar o conteúdo). Os elementos do documento são lidos **numa consulta só** e a árvore é montada em memória (`DocumentoParteNormativaService.getItensNormativosByDocumento`) — antes era uma consulta por elemento. Pesos medidos em [Testes](testes.md#peso-das-chamadas-o-que-cada-tela-puxa-do-backend).
 
 ## Emendas — `/v1/documentos` (ciclo de alteração)
 
@@ -90,6 +93,8 @@ Os quatro cards do hub, de qualquer módulo; qualquer usuário autenticado. Devo
 ## Espécies normativas — `/v1/especie-normativa`
 
 `POST` · `GET /{id}` · `GET /obter-todos` · `PUT /{id}` · `DELETE /{id}`
+
+`GET /obter-todos` é lista de referência: `Cache-Control: private, max-age=300` (5 minutos sem perguntar ao servidor) e **ETag** — passado o prazo, o navegador revalida e o servidor responde `304` sem corpo se nada mudou (`ReferenciasEtagConfig`; vale também para os assuntos básicos e para `GET /v1/organizacoes-militares`).
 
 ## Assuntos básicos — `/v1/assunto-basico`
 

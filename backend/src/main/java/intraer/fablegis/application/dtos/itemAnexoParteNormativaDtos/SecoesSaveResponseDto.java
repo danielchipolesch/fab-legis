@@ -2,7 +2,7 @@ package intraer.fablegis.application.dtos.itemAnexoParteNormativaDtos;
 
 import java.util.List;
 
-// Resposta de PATCH /{id}/secoes: a árvore persistida (com ids reais dos
+// Resposta de PATCH /{id}/secoes: o esqueleto da árvore persistida (só os ids reais dos
 // elementos recém-criados, ver DocumentoController.saveSecoes) + a numeração
 // já recalculada pelo servidor para os mesmos elementos (capítulo/seção/
 // subseção/artigo — ver NumeracaoService). O frontend usa "numeracao" para
@@ -13,7 +13,7 @@ import java.util.List;
 // uma chamada de rede a cada interação (isso sim, atrasaria visivelmente
 // arrastar/promover/rebaixar elemento, que hoje é instantâneo).
 public record SecoesSaveResponseDto(
-        List<ItemAnexoParteNormativaResponseDto> itens,
+        List<ItemIdResponseDto> itens,
         List<NumeracaoElementoResponseDto> numeracao
 ) {
 }

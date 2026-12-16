@@ -198,6 +198,21 @@ export const useDocumentosStore = defineStore('documents', {
       return doc
     },
 
+    // Atualiza só os dados do documento (etapa, datas, quem aprova, versão) no cache, SEM refazer a árvore de elementos: o aviso ao vivo de
+    // mudança de etapa não precisa dos 287 KB do documento inteiro (ver api.getEtapaDocumento). Os elementos e o texto que a pessoa tem na
+    // tela ficam como estão. Documento que ainda não está no cache é lido inteiro (não há onde mesclar).
+    async fetchEtapa(id) {
+      const idx = this.documentos.findIndex(d => String(d.id) === String(id))
+      if (idx === -1) return this.fetchDocumento(id)
+      const leve = await api.getEtapaDocumento(id)
+      if (!leve) return null
+      // O que a leitura leve não traz de verdade (árvore, versões, numeração, posse da listagem) fica como está no cache.
+      const { secoes, versoes, _numeracaoServidor, eh_autor_ou_coautor, ...dados } = leve
+      void secoes; void versoes; void _numeracaoServidor; void eh_autor_ou_coautor
+      this.documentos[idx] = { ...this.documentos[idx], ...dados }
+      return this.documentos[idx]
+    },
+
     // POST /documentos devolve o DTO enxuto (sem a árvore de itens), mas o backend já criou a estrutura inicial da
     // espécie na hora (EstruturaInicialDeNovoDocumento -- capítulos padronizados numa espécie convencional, os
     // próprios da NPA na NPA). Por isso busca a estrutura real com fetchDocumento em vez de supor um template no

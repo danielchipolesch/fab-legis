@@ -3,9 +3,13 @@ package intraer.fablegis.application.dtos.documentoDtos;
 import intraer.fablegis.domain.entities.estruturaDocumento.SituacaoBcaEnum;
 import intraer.fablegis.domain.entities.estruturaDocumento.SituacaoLocalEnum;
 import com.fasterxml.jackson.annotation.JsonFormat;
+import com.fasterxml.jackson.annotation.JsonInclude;
 
 import java.sql.Timestamp;
 
+// Campo nulo não vai no JSON (as datas de etapas que o documento ainda não passou, quem aprovou, a portaria...): em cada linha da lista
+// são vários campos que quase sempre estão vazios, e o frontend lê todos com valor padrão (api/documentos.js, backendParaFrontend).
+@JsonInclude(JsonInclude.Include.NON_NULL)
 public record DocumentoResponseSemAnexoTextualDto(
 
         Long idDocumento,

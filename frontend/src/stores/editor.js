@@ -64,9 +64,10 @@ export const useEditorStore = defineStore('editor', {
     // Aviso ao vivo (SSE, ver utils/avisosAoVivo.js): o documento aberto no editor mudou de etapa em outro lugar (alguém o enviou, aprovou ou
     // devolveu). Traz do servidor SÓ os campos de etapa e mantém o resto como está -- o conteúdo em edição e o que ainda não foi salvo ficam
     // intactos (diferente de reload(), que refaz tudo). A etapa nova refaz o isReadonly do editor sozinha.
-    async aplicarEtapaDoServidor(id) {
+    // `docDoServidor`: o documento (ou só os dados dele) que quem chamou já leu -- evita ler de novo. Sem ele, lê só a etapa (leve).
+    async aplicarEtapaDoServidor(id, docDoServidor = null) {
       if (!this.documento || String(this.documentoId) !== String(id)) return
-      const doc = await useDocumentosStore().fetchDocumento(id)
+      const doc = docDoServidor ?? await useDocumentosStore().fetchEtapa(id)
       if (!doc || !this.documento) return
       for (const campo of ['situacao_local', 'situacao_bca', 'aprovador_id', 'data_aprovacao', 'versao']) {
         this.documento[campo] = doc[campo]

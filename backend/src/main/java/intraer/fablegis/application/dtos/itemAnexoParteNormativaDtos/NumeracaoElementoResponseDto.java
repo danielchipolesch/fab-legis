@@ -6,6 +6,7 @@ import intraer.fablegis.domain.regras.ElementoNumeracao;
 // oficial (NumeracaoService), exposto para qualquer consumidor da API (hoje: o gerador
 // de PDF; no futuro, o frontend, eliminando a duplicação hoje mantida à mão em
 // frontend/src/utils/numbering.js).
+@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
 public record NumeracaoElementoResponseDto(
         Long elementoId,
         Integer numero,
