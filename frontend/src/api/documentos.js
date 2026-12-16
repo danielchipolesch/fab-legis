@@ -336,6 +336,13 @@ export async function getDocumento(id) {
   return backendParaFrontend(data)
 }
 
+// Só os dados do documento (etapa, datas, quem aprova, versão), sem a árvore de elementos: cerca de 1 KB, contra os 287 KB de getDocumento num
+// documento de 328 elementos. Devolve `secoes: null` -- quem usa mescla por cima do documento que já tem (stores/documentos.js, fetchEtapa).
+export async function getEtapaDocumento(id) {
+  const data = await http.get(`/documentos/${id}/etapa`)
+  return backendParaFrontend(data)
+}
+
 export async function createDocumento(payload) {
   const body = frontendParaBackendCreate(payload)
   const data = await http.post('/documentos', body)

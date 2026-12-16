@@ -31,7 +31,7 @@ docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -e TESTCONTAINERS_R
   eclipse-temurin:25-jdk-alpine sh -c "apk add --no-cache maven >/dev/null && mvn -B test -DexcludedGroups=nenhum"
 ```
 
-No Windows (Git Bash) é o mesmo comando com `MSYS_NO_PATHCONV=1` e `$(pwd -W)`. Com JDK e Maven locais e o Docker em execução, basta `mvn test -DexcludedGroups=nenhum`. Hoje: `FabLegisApplicationTests` (o contexto sobe) e `ControllersIntegracaoTest` (migrations, dados de referência, 401/403/404/400 e criar/ler um documento). O armazenamento de objetos é trocado por mocks nesses testes (`IntegracaoComPostgresBase`). Já o `StorageIntegrationTest` sobe um **SeaweedFS de verdade num container** (a mesma versão do `docker-compose.yml`: mudou uma, mude a outra) e exercita o `ImagemService` e o cache de PDF/HTML contra ele — upload e leitura de imagem, PDF e HTML (inclusive 20 MB), URL assinada (e adulterada), bucket privado, remoção e expiração do cache. Os testes unitários do armazenamento (`ImagemServiceTest`, `DocumentoRenderCacheServiceTest`, `StorageConfigTest`) usam mocks, ou um servidor HTTP de mentira dentro do próprio teste, e rodam no `mvn test` padrão.
+No Windows (Git Bash) é o mesmo comando com `MSYS_NO_PATHCONV=1` e `$(pwd -W)`. Com JDK e Maven locais e o Docker em execução, basta `mvn test -DexcludedGroups=nenhum`. Hoje: `FabLegisApplicationTests` (o contexto sobe) `ControllersIntegracaoTest` (migrations, dados de referência, 401/403/404/400 e criar/ler um documento) e `SalvamentoDeSecoesIntegracaoTest` (o `PATCH /secoes`: a resposta traz os ids reais dos elementos novos e não o conteúdo, e o número de consultas do salvamento não cresce com o tamanho do documento — um teste unitário não pega isso, porque o defeito só aparece com o contexto de persistência real do open-in-view). O armazenamento de objetos é trocado por mocks nesses testes (`IntegracaoComPostgresBase`). Já o `StorageIntegrationTest` sobe um **SeaweedFS de verdade num container** (a mesma versão do `docker-compose.yml`: mudou uma, mude a outra) e exercita o `ImagemService` e o cache de PDF/HTML contra ele — upload e leitura de imagem, PDF e HTML (inclusive 20 MB), URL assinada (e adulterada), bucket privado, remoção e expiração do cache. Os testes unitários do armazenamento (`ImagemServiceTest`, `DocumentoRenderCacheServiceTest`, `StorageConfigTest`) usam mocks, ou um servidor HTTP de mentira dentro do próprio teste, e rodam no `mvn test` padrão.
 
 ## Frontend
 
@@ -108,6 +108,26 @@ MSYS_NO_PATHCONV=1 docker run --rm --network fab-legis_default -v "$(pwd -W):/r"
 
 **O que o teste do collab mede:** quantas conexões abrem, o tempo de conexão, e a **latência de propagação** (da edição de um cliente até ela chegar aos outros da sala), com meta de **p95 < 100 ms**. Cada cliente tem o seu WebSocket, e as teclas vão para o parágrafo de verdade, de modo que o collab também grava no backend como em produção.
 
+### Peso das chamadas (o que cada tela puxa do backend)
+
+Medido em desenvolvimento (documento de 328 elementos; sem o gzip do Nginx, que reduz o JSON a cerca de 1/10 no caminho até o navegador, mas **não** no caminho Nginx → backend). Cada chamada autenticada toma **3 conexões do pool** (2 da autenticação, em `JwtToUsuarioAuthenticationConverter`, e 1 da própria operação — medido com 200 repetições; a consulta pública `/versao` já toma 2).
+
+| Chamada | Antes | Depois | O que mudou |
+|---|---|---|---|
+| `PATCH /documentos/{id}/secoes` (salvar a estrutura) | 285 KB, 540 a 680 ms | **9,3 KB**, ~108 ms | devolve só o esqueleto de ids dos elementos (para o cliente casar os ids dos novos) e a numeração, não a árvore com o conteúdo que ele acabou de mandar. A maior parte do tempo (~340 ms) era a releitura da árvore logo após gravar: com o open-in-view os elementos gravados continuam no contexto de persistência e cada um disparava uma consulta pelos próprios filhos (328 no total). `getItensNormativosAposSalvar` esvazia o contexto antes de reler, e a releitura volta a ser uma consulta só |
+| `GET /documentos/{id}` (abrir o documento) | 287 KB (9,6 KB em gzip), 170 ms | **137 KB**, ~82 ms | sem os campos nulos ou vazios, sem `fullTextContent`, `createdAt` e `updatedAt` (o frontend não os lê) e a árvore lida em **1 consulta** em vez de 1 por elemento. O conteúdo de cada elemento continua indo: a prévia, o visualizador, o diálogo de emenda e a comparação leem todos |
+| `GET /documentos/{id}/etapa` (aviso ao vivo de etapa) | `GET /{id}` **duas vezes**, 574 KB | **0,5 KB**, ~13 ms | os dados do documento sem a árvore; o aviso de mudança de etapa lê só isto (o visualizador ainda relê o documento, pois lê o texto do cache) |
+| `GET /documentos/{id}/numeracao` | 5 KB, 149 ms | 4 KB, ~66 ms | a árvore em 1 consulta e o documento lido uma vez só |
+| `GET /documentos/{id}/pdf` | 113 KB, 350 ms gerando, 20 ms em cache | igual | gzip quase não ajuda (96 KB); fora do escopo desta rodada |
+| `GET /documentos/{id}/html` | 91 KB, 145 ms gerando, 22 ms em cache | 89 KB, ~84 ms gerando, ~22 ms em cache | só o ganho da leitura da árvore em 1 consulta |
+| `GET /assunto-basico/obter-todos?size=200` | 53 KB | 52 KB, mas **304 sem corpo** na revalidação | já tinha `Cache-Control: private, max-age=300` (5 min sem nem perguntar ao servidor); ganhou ETag para o que vem depois |
+| `GET /organizacoes-militares` | 34 KB | 33 KB, mas **304 sem corpo** na revalidação | idem |
+| `GET /documentos/obter-todos?size=50` | 27 KB | 14 KB | os campos nulos (datas de etapas que o documento não passou, portaria, BCA, aprovador…) não vão no JSON; o frontend lê todos com valor padrão |
+
+Os 26 documentos da base de teste (1 de 328 elementos e 25 pequenos) foram apagados ao final. O que **não** foi feito: carregar o conteúdo de cada elemento sob demanda (o editor, a prévia e a comparação leem a árvore toda, então isso pede refazer essas telas), e a listagem ainda manda todas as colunas (o modal "Exibir detalhes" usa a maioria).
+
+Repita a medição quando mudar o formato de uma resposta grande.
+
 ### Métricas para o Prometheus
 
 - **Backend:** `/actuator/prometheus` (Spring Boot Actuator/Micrometer): `http_server_requests_seconds` (taxa, erros e p95/p99 por endpoint), `hikaricp_connections_*` (o pool do banco; `pending` > 0 é fila), `jvm_memory_*`, `jvm_gc_*` e `process_cpu_usage`. Fica na **porta de gerenciamento (8082)**, interna: não é publicada pelo Compose nem repassada pelo Nginx, e nela não se pede token (ver [Infraestrutura](infraestrutura.md#monitoramento-a-porta-de-gerenciamento)).
@@ -125,6 +145,12 @@ scrape_configs:
 ```
 
 **Sinais para olhar (método USE/RED):** p95 de `http_server_requests_seconds` acima de 500 ms; `hikaricp_connections_pending` acima de zero; CPU do backend acima de 70%; heap da JVM perto do limite do contêiner; no collab, atraso do *event loop* (`collab_node_eventloop_lag_p99_seconds`) acima de 100 ms e `collab_persistencias_total{resultado="erro"}` subindo.
+
+**Pool de conexões esgotado (investigação):** com `hikaricp_connections_active` igual a `hikaricp_connections_max` e `hikaricp_connections_pending` acima de zero **por mais que alguns segundos**, o banco não é o problema (CPU e consultas do Postgres ficam ociosas): as conexões estão presas no backend. Em carga de pico o pool de 10 já chega a 10 de 10 com fila (e se recupera); numa execução isolada do teste misto (pico do k6 mais 240 conexões no collab) ele travou de vez, com 202 requisições esperando e erro em 87% delas, e não reproduziu depois. Para investigar, suba o backend com `DB_POOL_LEAK_DETECTION_MS=15000`: cada conexão presa por mais de 15 s vira um aviso `Apparent connection leak detected` no log, com a pilha de quem a pegou. Para ver os threads, `docker exec fab-legis-backend kill -3 1` imprime o *thread dump* no log do contêiner (o `/actuator/threaddump` não é exposto).
+
+*Medido (máquina de desenvolvimento, carga e sistema na mesma máquina):* com o backend recém-iniciado (JVM fria), o pico do k6 junto com 240 conexões no collab encosta o pool em 10 de 10, com 130 a 190 requisições na fila, e o p95 passa das metas (1 a 2,5 s), sem erros e sem vazamento (o detector não registrou nada em 4 ciclos). **Aumentar o pool para 30 piorou** (p95 de 3 a 6 s): o limite real é a CPU do backend, e mais conexões simultâneas só disputam mais CPU. Não aumente `DB_POOL_MAX` por reflexo; antes, confira `process_cpu_usage`.
+
+*Quem segura as conexões (`open-in-view` ligado, o padrão):* cada conexão fica emprestada em média só ~10 ms (`hikaricp_connections_usage_seconds`), então o `open-in-view` **não** as segura durante o PDF ou a espera pelo limitador. O problema é a quantidade: ~800 empréstimos por segundo para ~270 requisições por segundo (cerca de 3 por requisição, uma delas a consulta do usuário a cada chamada em `JwtToUsuarioAuthenticationConverter`), o que já enche um pool de 10. Desligar o `open-in-view` (`SPRING_JPA_OPEN_IN_VIEW=false`) **quebra** o sistema hoje (`LazyInitializationException` nas telas e no `setup` do k6): exigiria carregar as associações dentro de transações.
 
 ## Versionamento
 

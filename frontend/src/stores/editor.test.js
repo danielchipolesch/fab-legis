@@ -460,4 +460,46 @@ describe('editor store', () => {
       expect(store.aplicarEventosEstrutura([])).toBe(false)
     })
   })
+
+  // Aviso ao vivo: o documento aberto mudou de etapa em outro lugar. Aplica só a etapa -- o texto em edição não é tocado -- e, sem o
+  // documento já lido por quem chamou, lê só a etapa (leve), nunca o documento inteiro.
+  describe('aplicarEtapaDoServidor', () => {
+    it('aplica a etapa que quem chamou já leu, sem ler de novo, e deixa o resto do documento como está', async () => {
+      abrir([el('c1', 'capitulo')])
+      const docs = useDocumentosStore()
+      const ler = vi.spyOn(docs, 'fetchEtapa')
+
+      await store.aplicarEtapaDoServidor('1', { situacao_local: 'EM_PUBLICACAO', situacao_bca: 'NAO_PUBLICADO', aprovador_id: '7', data_aprovacao: 'x', versao: 9 })
+
+      expect(store.documento.situacao_local).toBe('EM_PUBLICACAO')
+      expect(store.documento.versao).toBe(9)
+      expect(store.documento.aprovador_id).toBe('7')
+      expect(store.normativaSecao.elementos).toHaveLength(1)
+      expect(ler).not.toHaveBeenCalled()
+    })
+
+    it('sem o documento lido, lê só a etapa (fetchEtapa), não o documento inteiro', async () => {
+      abrir([el('c1', 'capitulo')])
+      const docs = useDocumentosStore()
+      vi.spyOn(docs, 'fetchEtapa').mockResolvedValue({ situacao_local: 'RASCUNHO', situacao_bca: 'NAO_PUBLICADO', versao: 2 })
+      const inteiro = vi.spyOn(docs, 'fetchDocumento')
+
+      await store.aplicarEtapaDoServidor('1')
+
+      expect(docs.fetchEtapa).toHaveBeenCalledWith('1')
+      expect(inteiro).not.toHaveBeenCalled()
+      expect(store.documento.situacao_local).toBe('RASCUNHO')
+    })
+
+    it('aviso de outro documento não mexe no que está aberto', async () => {
+      abrir([el('c1', 'capitulo')])
+      const docs = useDocumentosStore()
+      const ler = vi.spyOn(docs, 'fetchEtapa')
+
+      await store.aplicarEtapaDoServidor('999', { situacao_local: 'ARQUIVADO' })
+
+      expect(store.documento.situacao_local).toBe('MINUTA')
+      expect(ler).not.toHaveBeenCalled()
+    })
+  })
 })

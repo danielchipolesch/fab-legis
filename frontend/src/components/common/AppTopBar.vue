@@ -276,8 +276,12 @@ async function aoDocumento(aviso) {
   const antes = documentosStore.getById(aviso.id)
   const etapaAntes = antes ? `${antes.situacao_local}|${antes.situacao_bca}` : null
   try {
-    await editorStore.aplicarEtapaDoServidor(aviso.id)
-    const depois = await documentosStore.fetchDocumento(aviso.id)
+    // Uma leitura só (antes eram duas, e as duas traziam o documento inteiro, 287 KB num documento de 328 elementos). O editor só precisa da
+    // etapa (cerca de 1 KB: o texto em edição não é tocado); o visualizador lê o texto do cache, então ele sim refaz o documento.
+    const depois = route.name === 'documento-visualizar'
+      ? await documentosStore.fetchDocumento(aviso.id)
+      : await documentosStore.fetchEtapa(aviso.id)
+    await editorStore.aplicarEtapaDoServidor(aviso.id, depois)
     const mudouDeEtapa = !depois || etapaAntes == null || etapaAntes !== `${depois.situacao_local}|${depois.situacao_bca}`
     if (mudouDeEtapa) $q.notify({ type: 'info', icon: 'mdi-swap-horizontal', position: 'bottom-right', message: 'Este documento mudou de etapa.' })
   } catch {

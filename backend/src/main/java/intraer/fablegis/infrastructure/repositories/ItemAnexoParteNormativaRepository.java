@@ -19,6 +19,12 @@ public interface ItemAnexoParteNormativaRepository extends JpaRepository<ItemAne
     @Query("SELECT i FROM ItemAnexoParteNormativa i WHERE i.documento.id = :documentoId")
     List<ItemAnexoParteNormativa> findAllByDocumentoId(@Param("documentoId") Long documentoId);
 
+    // Todos os elementos do documento numa consulta só, na ordem de irmãos (elementOrder; o id desempata) -- a árvore é montada em memória
+    // (DocumentoParteNormativaService.getItensNormativosByDocumento). Antes, cada elemento disparava uma consulta própria pelos filhos: com
+    // 328 elementos eram 329 idas ao banco só para ler o documento.
+    @Query("SELECT i FROM ItemAnexoParteNormativa i WHERE i.documento.id = :documentoId ORDER BY i.elementOrder ASC, i.id ASC")
+    List<ItemAnexoParteNormativa> findAllByDocumentoIdOrdenados(@Param("documentoId") Long documentoId);
+
     // Projeção leve (sem as colunas TEXT de conteúdo) usada pelo fingerprint do cache de
     // PDF/HTML em tramitação (DocumentoRenderCacheService) -- buscar o conteúdo inteiro só para
     // calcular a chave do cache anularia o ganho de performance do próprio cache.

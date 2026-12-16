@@ -18,6 +18,7 @@ import intraer.fablegis.application.dtos.itemAnexoParteNormativaDtos.ElementoCon
 import intraer.fablegis.application.dtos.itemAnexoParteNormativaDtos.ElementoConteudoResponseDto;
 import intraer.fablegis.application.dtos.itemAnexoParteNormativaDtos.ItemAnexoParteNormativaRequestDto;
 import intraer.fablegis.application.dtos.itemAnexoParteNormativaDtos.ItemAnexoParteNormativaResponseDto;
+import intraer.fablegis.application.dtos.itemAnexoParteNormativaDtos.ItemIdResponseDto;
 import intraer.fablegis.application.dtos.itemAnexoParteNormativaDtos.NumeracaoElementoResponseDto;
 import intraer.fablegis.application.dtos.itemAnexoParteNormativaDtos.SecoesSaveRequestDto;
 import intraer.fablegis.application.dtos.itemAnexoParteNormativaDtos.SecoesSaveResponseDto;
@@ -26,6 +27,7 @@ import intraer.fablegis.application.dtos.usuarioDtos.UsuarioBuscaResponseDto;
 import intraer.fablegis.application.dtos.usuarioDtos.CompartilhamentoResponseDto;
 import intraer.fablegis.domain.entities.auditoria.AcaoAuditoriaEnum;
 import intraer.fablegis.domain.entities.estruturaDocumento.Documento;
+import intraer.fablegis.domain.entities.estruturaDocumento.ItemAnexoParteNormativa;
 import intraer.fablegis.domain.entities.estruturaDocumento.SituacaoBcaEnum;
 import intraer.fablegis.domain.entities.estruturaDocumento.SituacaoLocalEnum;
 import intraer.fablegis.domain.entities.estruturaDocumento.VersaoDocumentoEnum;
@@ -161,6 +163,14 @@ public class DocumentoController {
                 Link.of(BASE + "/" + id + "/status").withRel("status")
         );
         return ResponseEntity.ok(model);
+    }
+
+    // Os dados do documento SEM a árvore de elementos (etapa, datas, quem aprova, versão...) -- cerca de 1 KB, contra os 287 KB do GET /{id}
+    // num documento de 328 elementos. É o que o aviso ao vivo de mudança de etapa precisa para atualizar a tela aberta. Leitura aberta, como
+    // a visualização, e sem registro de auditoria (não é uma visualização do conteúdo: o aviso dispara sozinho a cada mudança).
+    @GetMapping("{id}/etapa")
+    public ResponseEntity<DocumentoResponseSemAnexoTextualDto> getEtapa(@PathVariable(value = "id") Long id) {
+        return ResponseEntity.ok(DocumentoMapper.documentoToDocumentoSemAnexoTextualResponseDto(documentoService.getById(id)));
     }
 
     @GetMapping("filtrar")
@@ -327,13 +337,15 @@ public class DocumentoController {
             // broadcast simplesmente não tem como ser filtrado pelo emissor.
             @RequestHeader(value = "X-Client-Id", required = false) String clientId) {
         documentoParteNormativaService.salvarSecoes(id, request, clientId);
-        DocumentoResponseSemAnexoTextualDto dto = DocumentoMapper.documentoToDocumentoSemAnexoTextualResponseDto(
-                documentoService.getById(id));
+        // O documento é lido uma vez só (cada leitura traz junto, por EAGER, os usuários do documento e as OMs deles).
+        Documento documento = documentoService.getById(id);
+        DocumentoResponseSemAnexoTextualDto dto = DocumentoMapper.documentoToDocumentoSemAnexoTextualResponseDto(documento);
         logAuditoriaService.registrar(dto.idDocumento(), dto.codigoDocumento(), AcaoAuditoriaEnum.EDITOU, "Conteúdo do documento");
-        List<ItemAnexoParteNormativaResponseDto> normativos = documentoParteNormativaService
-                .getItensNormativosByDocumento(id).stream().map(ItemAnexoParteNormativaResponseDto::from).toList();
-        List<NumeracaoElementoResponseDto> numeracao = documentoParteNormativaService.calcularNumeracao(documentoService.getById(id), normativos);
-        return ResponseEntity.ok(new SecoesSaveResponseDto(normativos, numeracao));
+        List<ItemAnexoParteNormativa> itens = documentoParteNormativaService.getItensNormativosAposSalvar(id);
+        List<ItemAnexoParteNormativaResponseDto> normativos = itens.stream().map(ItemAnexoParteNormativaResponseDto::from).toList();
+        List<NumeracaoElementoResponseDto> numeracao = documentoParteNormativaService.calcularNumeracao(documento, normativos);
+        // Só o esqueleto de ids volta (ItemIdResponseDto): o cliente acabou de mandar o conteúdo e só precisa dos ids dos elementos novos.
+        return ResponseEntity.ok(new SecoesSaveResponseDto(itens.stream().map(ItemIdResponseDto::from).toList(), numeracao));
     }
 
     // Lê só o conteudo de UM elemento (sem trazer a árvore inteira) -- usado pelo

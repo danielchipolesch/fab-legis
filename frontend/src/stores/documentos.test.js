@@ -118,3 +118,46 @@ describe('createDocumento e cloneDocumento buscam a estrutura real, não um temp
     expect(store.documentos.find(d => d.id === 7).qtd_replicas).toBe(1)
   })
 })
+
+// O aviso ao vivo de mudança de etapa não precisa dos 287 KB do documento inteiro: lê só a etapa (cerca de 1 KB) e mescla no cache,
+// sem refazer a árvore de elementos nem o texto que a pessoa tem na tela.
+describe('fetchEtapa', () => {
+  let store
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    store = useDocumentosStore()
+    vi.restoreAllMocks()
+  })
+
+  it('atualiza a etapa do documento no cache e mantém a árvore de elementos como estava', async () => {
+    const secoes = [{ tipo: 'parte_normativa', elementos: [{ id: '10' }] }]
+    store.documentos = [{ id: '5', situacao_local: 'RASCUNHO', situacao_bca: 'NAO_PUBLICADO', versao: 3, secoes, eh_autor_ou_coautor: true }]
+    vi.spyOn(api, 'getEtapaDocumento').mockResolvedValue({
+      id: 5, situacao_local: 'MINUTA', situacao_bca: 'NAO_PUBLICADO', versao: 4,
+      secoes: null, versoes: [], _numeracaoServidor: [], eh_autor_ou_coautor: null,
+    })
+    const lerInteiro = vi.spyOn(api, 'getDocumento')
+
+    const doc = await store.fetchEtapa('5')
+
+    expect(doc.situacao_local).toBe('MINUTA')
+    expect(doc.versao).toBe(4)
+    expect(doc.secoes).toEqual(secoes)               // a árvore não foi tocada
+    expect(doc.eh_autor_ou_coautor).toBe(true)       // a posse que a listagem trouxe também fica
+    expect(store.documentos[0].situacao_local).toBe('MINUTA')
+    expect(lerInteiro).not.toHaveBeenCalled()
+  })
+
+  it('documento que ainda não está no cache é lido inteiro (não há onde mesclar)', async () => {
+    const inteiro = { id: '9', situacao_local: 'MINUTA', secoes: [{ tipo: 'parte_normativa', elementos: [] }] }
+    vi.spyOn(api, 'getDocumento').mockResolvedValue(inteiro)
+    const leve = vi.spyOn(api, 'getEtapaDocumento')
+
+    const doc = await store.fetchEtapa('9')
+
+    expect(api.getDocumento).toHaveBeenCalledWith('9')
+    expect(leve).not.toHaveBeenCalled()
+    expect(doc.id).toBe('9')
+  })
+})
